@@ -41,9 +41,10 @@ function render() {
   document.body.dataset.status = state.error ? 'error' : status;
   $('status').textContent = state.error ? 'Needs attention' : LABELS[status] || status;
   $('message').textContent = state.message || 'Open your Likes page on instagram.com, then press Start.';
-  $('removed').textContent = state.removed || 0;
-  $('limit').textContent = settings.maxPerRun ? ` / ${settings.maxPerRun}` : '';
-  $('total').textContent = state.total || 0;
+  $('removed').textContent = (state.removed || 0).toLocaleString();
+  $('limit').textContent = settings.maxPerRun ? `of ${settings.maxPerRun.toLocaleString()} run limit` : '';
+  $('total').textContent = (state.total || 0).toLocaleString();
+  renderProgress();
 
   const running = status === 'running';
   const paused = status === 'paused';
@@ -96,8 +97,9 @@ for (const f of FIELDS) {
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes.state) return;
-  state = changes.state.newValue || {};
+  if (area !== 'local') return;
+  if (changes.settings) { settings = normalizeSettings(changes.settings.newValue); showSettings(); }
+  if (changes.state) state = changes.state.newValue || {};
   render();
 });
 
@@ -118,3 +120,33 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
   render();
 })();
+
+// Rebuild only when batch history changes; status/countdown updates do not redraw the chart.
+var chartSignature;
+function renderProgress() {
+  const view = progressView(state, settings);
+  $('progress').value = view.percent || 0;
+  $('progressLabel').textContent = view.percent === null ? 'No run limit' : `${Math.floor(view.percent)}% of run limit`;
+  $('progressHint').textContent = view.percent === null
+    ? 'Total remaining likes is unknown. Set a run limit for a percentage.'
+    : `${Math.max(0, view.limit - view.removed).toLocaleString()} left to this run’s limit; not your account total.`;
+  $('batchSummary').textContent = view.batches.length ? `${view.recent.toLocaleString()} in ${view.batches.length} batches` : 'No batches yet';
+  const signature = JSON.stringify(view.batches);
+  if (signature === chartSignature) return;
+  chartSignature = signature;
+  const chart = $('batchChart');
+  chart.replaceChildren();
+  chart.setAttribute('aria-label', view.batches.length
+    ? `Recent batch sizes, oldest to newest: ${view.batches.map(b => b.count).join(', ')}` : 'No verified batches yet');
+  const max = Math.max(1, ...view.batches.map(b => b.count));
+  const width = 320 / Math.max(1, view.batches.length);
+  for (const [i, batch] of view.batches.entries()) {
+    const bar = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    const height = batch.count / max * 54;
+    for (const [key, value] of Object.entries({ x: i * width + 2, y: 60 - height, width: Math.max(1, width - 4), height, rx: 2 })) bar.setAttribute(key, value);
+    const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+    title.textContent = `${batch.count} removals · ${new Date(batch.at).toLocaleTimeString()}`;
+    bar.append(title);
+    chart.append(bar);
+  }
+}

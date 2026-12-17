@@ -1,0 +1,24 @@
+name: Extension checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check
+      - run: npm test
+      - run: npm run test:browser
+      - name: Package installable extension
+        run: zip instagram-like-remover.zip manifest.json shared.js content.js background.js popup.html popup.css popup.js LICENSE README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instagram-like-remover
+          path: instagram-like-remover.zip

@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><title>Offline Likes fixture</title><body>
+<div role="tablist">Likes fixture</div><main id="list"></main>
+<script>
+let remaining = [1,2,3,4,5], selected = new Set(), selecting = false;
+const image='https://fixture.invalid/';
+function render(){
+ const root=document.getElementById('list');root.replaceChildren();
+ if(!remaining.length)return;
+ root.dataset.testid='liked_container_non_empty_state';
+ const bar=document.createElement('section');
+ const select=document.createElement('button');select.textContent=selecting?'Cancel':'Select';
+ select.onclick=()=>{selecting=!selecting;selected.clear();render()};bar.append(select);
+ if(selecting){const counter=document.createElement('span');counter.textContent=selected.size+' selected';bar.append(counter);
+ const unlike=document.createElement('button');unlike.textContent='Unlike';unlike.setAttribute('aria-label','Unlike');unlike.disabled=!selected.size;
+ unlike.onclick=()=>{const dialog=document.createElement('div');dialog.setAttribute('role','dialog');const yes=document.createElement('button');yes.textContent='Unlike';yes.onclick=()=>{remaining=remaining.filter(id=>!selected.has(id));selected.clear();selecting=false;dialog.remove();render();if(!remaining.length)delete root.dataset.testid};dialog.append(yes);document.body.append(dialog)};bar.append(unlike)}root.append(bar);
+ for(const id of remaining){const tile=document.createElement('article');tile.setAttribute('role','button');tile.setAttribute('aria-label','Photo by @fixture');const img=document.createElement('img');img.src=image+id+'.jpg';img.width=30;img.height=30;tile.append(img);
+ if(selecting){const box=document.createElement('button');box.dataset.testid='bulk_action_checkbox';box.setAttribute('role','button');box.setAttribute('aria-checked',String(selected.has(id)));box.textContent='Pick '+id;box.onclick=()=>{selected.has(id)?selected.delete(id):selected.add(id);render()};tile.append(box)}root.append(tile)}
+}render();
+</script></body></html>

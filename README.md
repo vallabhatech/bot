@@ -1,255 +1,154 @@
-# Instagram Unliker
+# Instagram Like Remover
 
-A Chrome/Edge extension that removes your own Instagram likes in batches, using Instagram's own **Your activity → Likes** page.
+**Clear your own post and reel likes. Watch each batch. Stay in control.**
 
-It clicks the same buttons you would: **Select**, tick the posts, **Unlike**, then confirm. It does this at a slow, randomized pace and stops the moment anything looks wrong.
+A local Chrome / Edge extension for Instagram’s **Your activity → Likes** page. It selects posts, confirms Unlike, and checks the visible result before updating its counters. Your account stays in place.
 
-- No password, API key or login automation. You log in yourself, on the browser.
-- No servers or tracking. Everything runs in your browser.
-- Only one permission (`storage`), and it only runs on `www.instagram.com`.
-- No dependencies and no build step.
+![Extension checks](https://github.com/vallabhatech/bot/actions/workflows/ci.yml/badge.svg)
+![Manifest V3](https://img.shields.io/badge/Chrome%20%2F%20Edge-Manifest%20V3-167457)
+![MIT license](https://img.shields.io/badge/license-MIT-blue)
 
-> **Use at your own risk.** This automates actions on your own account through Instagram's web interface. Instagram may rate-limit or challenge accounts that do many actions quickly. The extension pauses when that happens, but it cannot promise your account won't be flagged. Start small.
+![Progress dashboard with illustrative data](docs/dashboard.svg)
 
----
+*Illustrative dashboard, not a real account result. The installed popup uses live local run data.*
 
-## Installation
+## Install in two minutes
 
-The extension isn't in the Chrome Web Store, so you load it manually. This takes about a minute.
-
-1. Download this repository: **Code → Download ZIP**, then unzip it. Or clone it:
+1. [Download this repository](https://github.com/vallabhatech/bot/archive/refs/heads/main.zip) and extract it, or clone it:
    ```bash
-   git clone https://github.com/<your-username>/instagram-unliker.git
+   git clone https://github.com/vallabhatech/bot.git
    ```
-2. Open Chrome and go to `chrome://extensions`. In Edge, go to `edge://extensions`.
-3. Turn on **Developer mode** (the toggle in the top-right corner; in Edge it's on the left).
-4. Click **Load unpacked** and select the `instagram-unliker` folder, the one that contains `manifest.json`.
-5. Optional: click the puzzle-piece icon in the toolbar and **pin** Instagram Unliker so its icon is always visible.
-6. If you already had Instagram open, **reload that tab** so the extension can attach to it.
+2. Open `chrome://extensions` or `edge://extensions` and enable **Developer mode**.
+3. Choose **Load unpacked** → the extracted `bot` folder containing `manifest.json`.
+4. Log in to Instagram yourself. Set its interface language to **English**.
+5. Open [your Likes page](https://www.instagram.com/your_activity/interactions/likes/), then reload that tab.
+6. Pin the extension. Set **Run limit = 20** for a small first run, then press **Start**.
 
-**Updating:** replace the files with the new version, go back to `chrome://extensions` and click the reload icon on the extension's card. Then reload your Instagram tab.
+No build, API key, separate login, or subscription is needed. Node.js is only needed for development tests. To update, replace the files, reload the extension on the extensions page, and reload Instagram.
 
----
+## What you can see
 
-## How to use it
+| Dashboard | Meaning |
+| --- | --- |
+| This run | Removals observed since Start; Resume retains this count |
+| Browser total | Observed removals across runs in this extension installation, **not per account** |
+| Progress bar | Percentage of the configured run limit; unlimited runs have no percentage |
+| Recent batches | Last 30 verified batch sizes, oldest to newest; hover for count/time |
+| Status and message | Current action or the reason your run needs attention |
 
-1. Log in to [instagram.com](https://www.instagram.com) as usual.
-2. Open your Likes page: <https://www.instagram.com/your_activity/interactions/likes/>. You can also click **Open my Likes page** in the extension popup.
-3. Click the extension icon to open the popup.
-4. Check the settings (see below). For your first run, set **Max likes per run** to something small like `20`.
-5. Press **Start**.
+The chart and counters survive closing the popup. They live in local extension storage. The chart records only counts and timestamps, not usernames or post URLs.
 
-You can close the popup; the run keeps going in the Instagram tab. Open the popup again at any time to see progress or to pause or stop.
+## Controls and settings
 
-### Controls
+| Control | Behavior |
+| --- | --- |
+| Start | New run; resets this-run count and chart, keeps browser total |
+| Pause | Ends at a safe point; a batch already submitted finishes verification first |
+| Resume | Continues the paused run, including pending-batch reconciliation |
+| Stop | Ends the run; a later Start still checks an unresolved batch first |
 
-| Button | What it does |
-|---|---|
-| **Start** | Starts a new run. The "removed this run" counter resets to 0. |
-| **Pause** | Stops safely at the next safe point. If a batch is already being confirmed, it finishes that batch first so nothing is left half-done. |
-| **Resume** | Shown instead of Start while paused. Continues the same run with the same counter and limit. |
-| **Stop** | Ends the run. The next press of Start begins a fresh run. |
+| Setting | Default | Range / meaning |
+| --- | --- | --- |
+| Posts per batch | 20 | 1–100; the site may allow fewer |
+| Delay range | 3–8 seconds | 1–600 seconds; applies before Unlike and between batches |
+| Run limit | 0 | 0 = unlimited; otherwise cap removals in this run |
 
-### Toolbar badge
+Settings changes apply at the next batch. Toolbar badges show the running count, `||` for paused, `!` for a problem, or `✓` for a finished run.
 
-The extension icon shows the status even when the popup is closed:
+### For a large history (100k+)
 
-| Badge | Meaning |
-|---|---|
-| a number | Running; the number is how many likes this run has removed |
-| `‖` | Paused |
-| `!` | Paused because something needs your attention; open the popup to see why |
-| `✓` | Finished: no liked posts left, or the run limit was reached |
+Use resumable sessions and verify a small batch first. There is **no guaranteed safe speed or completion time**. Increasing batch size does not bypass Instagram’s limits. If Instagram displays a restriction or verification challenge, the extension pauses; handle it in Instagram before resuming. Do not keep retrying a restriction.
 
----
+**“No more posts found” only describes the current Likes view.** Filters, unavailable posts, loading behavior, and changes to Instagram can limit coverage. It does not certify that every historical like is gone. Comment likes and story likes are outside this tool’s scope.
 
-## Settings
+## How the run works
 
-All settings are saved automatically. Out-of-range values are corrected to the nearest allowed value.
+```mermaid
+flowchart TD
+  A[Start or resume] --> B{Unresolved batch?}
+  B -->|Yes| C[Check fresh list]
+  B -->|No| D[Select a bounded batch]
+  C --> D
+  D --> E{Selection count matches?}
+  E -->|No| P[Pause with explanation]
+  E -->|Yes| F[Save pending checkpoint]
+  F --> G[Unlike and confirm]
+  G --> H{Removal observed?}
+  H -->|No or warning| P
+  H -->|Yes| I[Update counters and chart]
+  I --> J{Run limit or list end?}
+  J -->|No| D
+  J -->|Yes| K[Finish]
+```
 
-### Batch size
-**Default: 20. Range: 1–100.**
+The content script controls the page. The popup sends commands and renders local state. The service worker updates the badge and detects interrupted tabs. After 45 minutes of page age, the existing refresh mechanism reloads between batches and attempts to resume. A manual reload, closed tab, or browser restart pauses the run.
 
-How many posts are ticked before each **Unlike** click. Instagram removes the whole batch in one action, so a batch of 20 is one unlike action covering 20 posts.
+## Reliability and performance
 
-- Larger batches finish faster, but each action does more.
-- Smaller batches are gentler.
-- If the Instagram tab is in the background, a batch holds at most the posts already loaded on the page (usually 18). See [Background tabs](#background-tabs).
+- Pending batch identifiers are saved **before** Unlike; uncertain outcomes are reconciled against a freshly loaded list.
+- Selection is checked against Instagram’s own counter. Warnings, unexpected dialogs, missing controls, and challenges pause execution.
+- Image-presence checks scan the page once using a `Set`, including interrupted-batch recovery.
+- Cosmetic selection messages are limited to four writes per second; durable checkpoints remain immediate.
+- Timer MessageChannel ports close when their delay ends, avoiding accumulation during long sessions.
+- Batch history is capped at 30 entries. Duplicate protection retains the most recent 5,000 thumbnail identifiers; it is **not** an unlimited historical deduplication guarantee.
+- The SVG chart redraws only when batch history changes, not on every status message.
 
-### Delay (min – max seconds)
-**Default: 3–8 seconds. Min delay range: 1–600. Max delay: from the min delay up to 600.**
-
-Before each Unlike, the extension waits a **random** time between these two values, so the rhythm isn't robotic. Posts themselves are ticked quickly, a fraction of a second apart with a little randomness, so choosing a batch takes only a few seconds. Only the wait before the Unlike uses the delay above.
-
-If you're removing a lot, or Instagram has warned you before, raise these. For example, 10–30 seconds.
-
-### Max likes per run
-**Default: 0 (no limit). Range: 0 or more.**
-
-This is a safety cap. When the run has removed this many likes, it stops by itself and shows `✓`.
-
-- `0` means no limit: it keeps going until your Likes page is empty.
-- Batches are shortened to fit the cap. With a batch size of 20 and a max of 50, it removes 20, then 20, then 10, and stops.
-- The cap counts **this run only**. Pressing **Start** again begins a new run with a fresh count. **Resume** continues the same count.
-
-Use it to spread removals over several sessions, for example 100 a day, or to test with a small number first.
-
-### Counters
-
-- **Removed this run:** likes removed since you last pressed Start.
-- **Removed in total:** likes removed across all runs on this browser.
-
----
-
-## Background tabs
-
-You can switch to other tabs while it runs. Chrome slows down background tabs, and Instagram doesn't load more posts when you scroll in a hidden tab. So in the background:
-
-- Each batch holds only the posts already loaded, usually 18.
-- After each Unlike, Instagram reloads the first page of your likes by itself, so the run normally keeps going.
-- If no posts are loaded at all, it waits until you switch back to the tab, then continues.
-
-For the fastest runs, keep the Instagram tab visible.
-
----
-
-## Auto-refresh
-
-After about an hour, Instagram's page can get stuck on an endless loading screen. To avoid that, the extension refreshes the page by itself, so a long run can be left on autopilot:
-
-- Once the Instagram tab has been open for **45 minutes**, the extension does a **hard refresh** (the same as `Ctrl`+`Shift`+`R`: the page is reloaded without using the browser's cache) and then **continues the run by itself**. The counters and the limit carry on as if nothing happened.
-- It refreshes only **between two batches**, when nothing is selected and no Unlike is in progress, so a refresh can never interrupt an unlike.
-- It only happens while a run is going; a paused or stopped run is never touched. The 45 minutes count from when the page was loaded, so if the tab has already been open that long, the first refresh comes right after you press Start or Resume.
-- If the page doesn't come back normally (for example, Instagram asks you to log in again), the run pauses and the popup explains why, like any other problem.
-- If the tab is in the background when it refreshes, Instagram may not load your list until you switch back to the tab (see [Background tabs](#background-tabs)). For unattended runs, keep the tab visible, for example in its own window that isn't minimised.
-
----
-
-## Safety behaviour
-
-The extension is designed to **stop rather than guess**. It pauses and explains why in the popup when:
-
-- Instagram shows a rate-limit warning ("Try again later", "We restrict certain activity…").
-- Instagram asks you to log in, verify your account, or solve a CAPTCHA or other challenge.
-- An unexpected dialog or pop-up appears.
-- The page doesn't look the way it expects, for example because Instagram changed its layout, the page is in another language, or you navigated away.
-- The Instagram tab is reloaded (other than by the extension's own [auto-refresh](#auto-refresh)), closed, or goes to a different page.
-
-It **never** tries to get past a CAPTCHA, login prompt, challenge or rate limit. After a problem, the only thing it may click is **Cancel** on its own "Unlike this post?" dialog. It won't touch anything else.
-
-**What to do when it pauses:**
-1. Read the message in the popup.
-2. Deal with whatever Instagram is showing, for example verify your account or wait a while after a rate limit.
-3. Reload the Likes page.
-4. Press **Resume**.
-
-If you were rate-limited, wait at least several hours, then use a smaller batch size and longer delays.
-
-### Never unlikes the same post twice
-
-- Each post is identified by its image, and the extension remembers which posts it has already handled, so it won't tick the same post again.
-- Before clicking Unlike, it saves which posts are in that batch. If the page reloads or the tab closes mid-batch, the next Resume or Start first asks you to reload the page. It then checks what Instagram actually did:
-  - If those posts are gone, the batch is counted.
-  - If they're still there, it is retried.
-  - If it can't tell, it doesn't count them and doesn't re-tick them.
-- Every tick is checked against Instagram's own "N selected" counter before Unlike is pressed. If the numbers don't match, it pauses instead of continuing.
-
----
-
-## Requirements and limitations
-
-- **Chrome or Edge** (any recent version that supports Manifest V3 extensions).
-- **Instagram must be in English.** The extension finds buttons by their labels ("Select", "Unlike", "Cancel", "N selected"). In another language it simply pauses with a message. You can change the language under Instagram → Settings → Language.
-- **Desktop web only**, on `www.instagram.com`.
-- **Instagram changes its site often.** If the layout changes, the extension will most likely pause with a "layout may have changed" message rather than do anything wrong. Please open an issue if that happens.
-- It only removes likes on **posts and reels** shown on the Likes page. Comment likes and story likes aren't affected.
-- Instagram may take a while to update like counts everywhere after a removal.
-
----
-
-## Privacy
-
-- No data leaves your browser. There are no analytics, servers or network requests of the extension's own.
-- It stores only its settings, progress counters, and a list of image identifiers for posts it has already handled, in Chrome's local extension storage (`chrome.storage.local`).
-- Removing the extension deletes all of that.
-
-### Permissions
-
-| Permission | Why |
-|---|---|
-| `storage` | To save settings and progress so closing the popup doesn't stop the run |
-| Runs on `https://www.instagram.com/*` | To click the buttons on your Likes page. It runs on no other site. |
-
----
+Thumbnail filenames are identifiers inferred from the UI, not authoritative Instagram post IDs. Recovery and counts are observations of the page, not server audit records. Keep the tab visible when it needs to load more posts; background tabs may operate on smaller batches.
 
 ## Troubleshooting
 
-| Problem | Fix |
-|---|---|
-| Popup says to open your Likes page | Open <https://www.instagram.com/your_activity/interactions/likes/> in that browser, then reload the tab. |
-| Start does nothing / "couldn't reach the page" | Reload the Instagram tab. This is needed after installing or updating the extension. |
-| "Layout may have changed" | Make sure Instagram is in English and you're on the Likes page. If it keeps happening, Instagram probably changed its layout; please open an issue. |
-| "Reload the page, then press Resume" | A batch was interrupted. Reload the Likes page so the extension can check what Instagram did, then press Resume. |
-| Paused with `!` after a warning | Instagram rate-limited you. Wait a few hours, then use smaller batches and longer delays. |
-| Slow in the background | Expected; see [Background tabs](#background-tabs). Keep the tab visible for full speed. |
-| The page reloaded by itself | That's the [auto-refresh](#auto-refresh) after 45 minutes. The run continues on its own; there is nothing to do. |
+| Symptom | Next step |
+| --- | --- |
+| No reachable Likes tab | Open the Likes link and reload after installation/update |
+| Layout or selection mismatch | Check English language and page location; report layout changes |
+| Unresolved batch | Reload the Likes page, then Resume so it can inspect a fresh list |
+| Rate limit / CAPTCHA / login | Stop automation and handle the message in Instagram |
+| Slow or waiting in background | Bring the Likes tab to the foreground |
+| Empty chart after update | Older versions did not record batch samples; new verified batches populate it |
+| Counts differ between devices | Storage and totals are local to this browser installation |
 
----
+## Develop and verify
 
-## Running the tests
-
-The repository includes an automated test suite. It runs the real extension in a hidden copy of Chrome against a **fake** Likes page (`test/mock-likes.html`). It never contacts Instagram and never touches your account.
-
-It needs **Node.js 18+** and **Chrome or Edge**.
+Node.js **22+** is required for development. No runtime dependencies are shipped in the extension.
 
 ```bash
-node test/e2e.mjs
+npm ci
+npx playwright install chromium
+npm run check
+npm test
+npm run test:browser
 ```
 
-A full run takes about 12 minutes. To run only some of the scenarios, set `ONLY` to a pattern that matches their names:
+To use an existing Chromium executable on Linux:
 
 ```bash
-ONLY="reload|ratelimit" node test/e2e.mjs
+CHROME=/usr/bin/chromium npm run test:browser
 ```
 
-To use a specific browser:
-
-```bash
-CHROME="/path/to/chrome" node test/e2e.mjs
-```
-
-On Windows PowerShell, set the variable first:
+On Windows PowerShell:
 
 ```powershell
-$env:ONLY = "ratelimit"; node test/e2e.mjs
+$env:CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+npm run test:browser
 ```
 
-The scenarios cover:
-- Start, Pause, Resume and Stop, and the settings limits.
-- Scrolling to load more posts, and the max-per-run cap.
-- Rate limits, challenges and CAPTCHAs, and missing or changed buttons.
-- Page reloads and tab closes mid-batch, and background tabs.
+Unit tests cover invalid settings, 100k progress, bounded telemetry, timer resource cleanup, and single-pass image scans. Browser tests run the actual content/popup scripts with a mocked Chrome API and a fake Likes page: batch selection/confirmation, final partial batch, rate-limit pause, pause/resume, and live chart updates. They do not log in or contact Instagram. They are **not a live Instagram or packaged-extension integration test**.
 
----
+GitHub Actions runs these checks and uploads an installable ZIP after they pass. Extract that ZIP before using Load unpacked.
 
-## Project files
+| File | Responsibility |
+| --- | --- |
+| `content.js` | Selection, checkpointing, verification, timing, recovery |
+| `background.js` | Badge, interrupted tab detection, planned refresh |
+| `shared.js` | Settings validation and bounded chart data |
+| `popup.html`, `popup.css`, `popup.js` | Accessible controls and progress visualization |
+| `test/` | Unit tests and offline browser fixtures |
+| `.github/workflows/ci.yml` | Checks and extension ZIP artifact |
 
-| File | Purpose |
-|---|---|
-| `manifest.json` | Extension manifest (Manifest V3) |
-| `content.js` | The automation that runs on the Instagram Likes page |
-| `shared.js` | Default settings and their allowed ranges |
-| `background.js` | Toolbar badge; notices when the Instagram tab closes or reloads; does the auto-refresh reload |
-| `popup.html` / `popup.js` | The popup: controls, settings, progress |
-| `test/mock-likes.html` | Fake Likes page used by the tests |
-| `test/e2e.mjs` | Automated end-to-end tests |
+## Privacy, scope, and attribution
 
----
+The extension declares only the `storage` permission and injects its scripts only on `https://www.instagram.com/*`. It does not send its own analytics or external API requests. Instagram itself performs the network requests caused by UI actions. Local storage contains settings, progress, recent batch counts/timestamps, and thumbnail identifiers needed for recovery. Uninstalling removes that local state.
 
-## Disclaimer
+Based on [H K’s Instagram Unliker](https://github.com/h-kakar11/INSTAGRAM-UNLIKER). The original **MIT license and copyright notice are preserved** in [LICENSE](LICENSE). Improvements in this repository add progress visualization, performance fixes, and reproducible tests.
 
-This project is not affiliated with, endorsed by, or connected to Instagram or Meta. "Instagram" is a trademark of Meta Platforms, Inc. Use this tool responsibly and in line with Instagram's Terms of Use. You are responsible for actions taken on your account.
-
-## License
-
-MIT 
+Not affiliated with Instagram or Meta. Automated actions can trigger account restrictions; the tool cannot guarantee account safety or complete historical removal.

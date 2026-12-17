@@ -62,6 +62,7 @@ class Problem extends Error {} // the page isn't what we expect: pause and tell 
 let state = {};     // this tab's copy of storage "state" while it runs (the content script is its only writer then)
 let want = 'idle';  // what the popup asked for: 'running' | 'paused' | 'stopped'
 let looping = false;
+let lastMessageAt = 0;
 let wake = null;    // cuts the current interruptible delay short so Pause/Stop feel immediate
 
 // ─── Messages from the popup (and the background's liveness check) ──────────────────────────
@@ -87,7 +88,7 @@ async function command(msg) {
         // A new run still settles an unverified batch first (see settlePending), so a Stop + Start can
         // never re-tick posts that Instagram may already have unliked.
         state = resume ? { ...prev }
-          : { removed: 0, total: prev.total || 0, pending: prev.pending, pendingSince: prev.pendingSince, pendingAt: prev.pendingAt };
+          : { removed: 0, total: prev.total || 0, pending: prev.pending, pendingSince: prev.pendingSince, pendingAt: prev.pendingAt, batches: [], startedAt: Date.now() };
         if (!resume) await chrome.storage.local.set({ doneKeys: [] });
       } catch (e) {
         looping = false;
@@ -146,7 +147,7 @@ async function loop() {
     if (Date.now() - performance.timeOrigin >= REFRESH_AFTER) await refreshPage();
     if (!first) await wait(settings, 'Next batch in');
     const removed = await unlikeBatch(Math.min(settings.batchSize, left), settings);
-    if (!removed) return 'No more liked posts found. All done!';
+    if (!removed) return 'No more posts found in this Likes view. Historical coverage is not guaranteed.';
   }
 }
 
@@ -184,11 +185,13 @@ async function settlePending() {
     checkpoint();
     view = pageState();
   }
-  const listed = pending.filter((key) => present([key]));
+  const visibleKeys = new Set([...document.images].map(imageKey));
+  const listed = pending.filter((key) => visibleKeys.has(key));
   const applied = !listed.length && (view === 'empty' || document.querySelectorAll(THUMB).length > pendingAt);
   if (!listed.length) await remember(pending);
   const gone = applied ? pending.length : 0;
-  await save({ pending: null, pendingSince: null, removed: state.removed + gone, total: (state.total || 0) + gone });
+  await save({ pending: null, pendingSince: null, removed: state.removed + gone, total: (state.total || 0) + gone,
+    batches: gone ? appendBatch(state.batches, gone) : (state.batches || []) });
 }
 
 // ─── One batch ──────────────────────────────────────────────────────────────────────────────
@@ -255,7 +258,7 @@ async function unlikeBatch(limit, settings) {
 
   await remember(keys);
   await save({ pending: null, pendingSince: null, removed: state.removed + keys.length,
-    total: (state.total || 0) + keys.length, message: `Unliked ${plural(keys.length, 'post')}.` });
+    total: (state.total || 0) + keys.length, batches: appendBatch(state.batches, keys.length), message: `Unliked ${plural(keys.length, 'post')}.` });
   return keys.length;
 }
 
@@ -299,10 +302,11 @@ async function leaveSelectionMode() {
 // Tick up to `limit` posts that this run hasn't handled yet, loading more posts when needed.
 async function selectPosts(limit, skip) {
   const picked = [];
+  const pickedKeys = new Set();
   while (picked.length < limit) {
     checkpoint();
     const listed = posts();
-    const next = listed.find((p) => p.key && !skip.has(p.key) && !picked.includes(p.key));
+    const next = listed.find((p) => p.key && !skip.has(p.key) && !pickedKeys.has(p.key));
     if (!next) {
       if (!picked.length) {
         // Nothing usable is loaded. Say why now, rather than scrolling on and blaming Instagram later.
@@ -329,6 +333,7 @@ async function selectPosts(limit, skip) {
       throw new Problem('Clicked a checkbox but it did not tick. Instagram\'s layout may have changed.');
     }
     picked.push(next.key);
+    pickedKeys.add(next.key);
     await say(`Selecting posts: ${picked.length}/${limit}`);
     await delay(rand(30, 90), false);
   }
@@ -404,7 +409,12 @@ const usable = (el) => shown(el) && getComputedStyle(el).pointerEvents !== 'none
 const boxSelector = () => (document.querySelector(BOX) ? BOX : BOX_FALLBACK);
 const toggleOf = (box) => (box.matches('[role="button"]') ? box : box.querySelector('[role="button"]') || box);
 const findPost = (key) => posts().find((p) => p.key === key);
-const present = (keys) => [...document.images].filter((img) => keys.includes(imageKey(img))).length;
+const present = (keys) => {
+  const wanted = new Set(keys);
+  let count = 0;
+  for (const img of document.images) if (wanted.has(imageKey(img))) count++;
+  return count;
+};
 const inSelectionMode = () => Boolean(document.querySelector(boxSelector())) || selectedCount() !== null;
 const selectButton = () => leaves('Select').find((el) => !el.closest(DIALOG));
 const cancelButton = () => leaves('Cancel').find((el) => !el.closest(DIALOG));
@@ -597,6 +607,8 @@ function delay(ms, interruptible = true) {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
     const finish = () => {
+      channel.port1.close();
+      channel.port2.close();
       if (interruptible) wake = null;
       resolve();
     };
@@ -617,7 +629,13 @@ async function wait(settings, label) {
 
 const rand = (lo, hi) => lo + Math.random() * (hi - lo);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const say = (message) => save({ message });
+// Selection updates are cosmetic; durable checkpoints always go through save immediately.
+const say = (message) => {
+  const now = Date.now();
+  if (message.startsWith('Selecting posts:') && now - lastMessageAt < 250) return Promise.resolve();
+  lastMessageAt = now;
+  return save({ message });
+};
 
 async function save(patch) {
   state = { ...state, ...patch, updatedAt: Date.now() };
