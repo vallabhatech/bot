@@ -65,7 +65,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 async function resume(tabId) {
   for (let attempt = 0; attempt < 20; attempt++) {
     const { state } = await chrome.storage.local.get('state');
-    if (state?.status !== 'running') return; // Pause or Stop was pressed meanwhile: leave it so
+    if (state?.status !== 'running' || state.tabId !== tabId) return; // Pause or Stop was pressed meanwhile: leave it so
     const reply = await chrome.tabs.sendMessage(tabId, { cmd: 'start', resume: true, tabId }).catch(() => null);
     if (reply?.ok) return chrome.storage.local.remove('refreshUntil');
     if (reply) {
