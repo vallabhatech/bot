@@ -1,19 +1,40 @@
 {
   "manifest_version": 3,
   "name": "Instagram Like Remover",
-  "version": "1.1.0",
-  "description": "Removes your Instagram likes through Instagram's own web UI (Your activity → Likes). Runs locally in your browser.",
-  "permissions": ["storage"],
-  "background": { "service_worker": "background.js" },
+  "version": "1.1.1",
+  "description": "Clear your Instagram likes with local controls, live progress, and resumable batches.",
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_title": "Instagram Like Remover",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
   },
   "content_scripts": [
     {
-      "matches": ["https://www.instagram.com/*"],
-      "js": ["shared.js", "content.js"],
+      "matches": [
+        "https://www.instagram.com/*"
+      ],
+      "js": [
+        "shared.js",
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "version_name": "Version 1 \u00b7 1.1.1",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
 }

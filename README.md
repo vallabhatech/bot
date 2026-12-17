@@ -1,3 +1,5 @@
+<p align="center"><img src="icons/logo.png" width="112" alt="Like Remover heart and eraser logo"></p>
+
 # Instagram Like Remover
 
 **Clear your own post and reel likes. Watch each batch. Stay in control.**
@@ -11,6 +13,12 @@ A local Chrome / Edge extension for Instagram’s **Your activity → Likes** pa
 ![Progress dashboard with illustrative data](docs/dashboard.svg)
 
 *Illustrative dashboard, not a real account result. The installed popup uses live local run data.*
+
+## Version 1 checkpoint
+
+The branded V1 checkpoint uses extension version **1.1.1**, retaining the 1.1 progress dashboard and behavior. See [checkpoint notes](CHECKPOINT_V1.md) and [change log](CHANGELOG.md). A dedicated `checkpoint/v1` branch preserves this snapshot.
+
+To apply the new icon, update files in your **existing extension folder**, then click **Reload** on the extension card. Reload Instagram too. Do not uninstall if you want to retain local progress. Chrome controls its extension ID and developer inspection rows.
 
 ## Install in two minutes
 

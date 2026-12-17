@@ -59,3 +59,15 @@ test('planned refresh cannot resume a run owned by another tab', async () => {
   await mock.resume(1);
   assert.equal(sends,0);
 });
+test('manifest and toolbar icons exist with exact PNG dimensions', () => {
+  const manifest=JSON.parse(fs.readFileSync('manifest.json','utf8'));
+  assert.equal(manifest.version,JSON.parse(fs.readFileSync('package.json','utf8')).version);
+  for(const icons of [manifest.icons,manifest.action.default_icon]) {
+    for(const [size,file] of Object.entries(icons)) {
+      const png=fs.readFileSync(file);
+      assert.equal(png.subarray(1,4).toString(),'PNG');
+      assert.equal(png.readUInt32BE(16),Number(size));
+      assert.equal(png.readUInt32BE(20),Number(size));
+    }
+  }
+});

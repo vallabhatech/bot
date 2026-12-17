@@ -17,7 +17,7 @@ jobs:
       - run: npm test
       - run: npm run test:browser
       - name: Package installable extension
-        run: zip instagram-like-remover.zip manifest.json shared.js content.js background.js popup.html popup.css popup.js LICENSE README.md
+        run: zip instagram-like-remover.zip manifest.json shared.js content.js background.js popup.html popup.css popup.js LICENSE README.md CHANGELOG.md CHECKPOINT_V1.md icons/*.png docs/dashboard.svg
       - uses: actions/upload-artifact@v4
         with:
           name: instagram-like-remover

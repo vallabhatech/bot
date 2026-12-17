@@ -1,8 +1,16 @@
 {
   "name": "instagram-like-remover",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
-  "scripts": {"test": "node --test test/unit.test.cjs", "test:browser": "node test/browser.cjs", "check": "node --check shared.js && node --check content.js && node --check background.js && node --check popup.js"},
-  "devDependencies": {"playwright": "1.62.1"},
-  "engines": {"node": ">=22"}
+  "scripts": {
+    "test": "node --test test/unit.test.cjs",
+    "test:browser": "node test/browser.cjs",
+    "check": "node --check shared.js && node --check content.js && node --check background.js && node --check popup.js"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
 }
